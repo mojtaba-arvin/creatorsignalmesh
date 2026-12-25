@@ -102,7 +102,6 @@ def fixture(permission="admin", *, actor_id=ACTOR_ID, actor_login=ACTOR,
         "dispatch_issue": dispatch_issue,
         "dispatch_comments": [result_comment(DISPATCH_REQUEST_ID, "dispatched", 124, dispatch_result)],
         "policy": {"owner": "example", "trusted_actor_ids": [ACTOR_ID]},
-        "app_user": {"login": APP_LOGIN, "id": APP_ID, "type": "Bot"},
         "target_repo": {
             "full_name": target, "visibility": "public", "fork": fork,
             "default_branch": "main", "owner": {"type": "Organization", "login": "example-org"},
