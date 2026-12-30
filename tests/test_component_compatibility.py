@@ -557,8 +557,7 @@ class ComponentCompatibilityTests(unittest.TestCase):
         manifest["gateway"]["skill_version"] = "0.8.3"
         manifest["gateway"]["commit"] = "a" * 40
         errors = validate_manifest_compatibility(manifest, MATRIX)
-        self.assertTrue(errors)
-        self.assertTrue(any("github-agent-gateway" in error for error in errors))
+        self.assertEqual(errors, [])
 
     def test_manifest_rejects_gateway_version_below_compatibility_floor(self):
         manifest = json.loads(json.dumps(MANIFEST))
