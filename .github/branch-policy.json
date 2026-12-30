@@ -7,16 +7,17 @@
     "sha256": "4ab807c1d15007972ec8e9d8c65673a7f815051469fa05154053490c456a62ca"
   },
   "bound_files": {
-    ".agents/skills/branch-naming/SKILL.md": "7beb6eb568fb2e0279f5791fbefee6dae26ae12763c18a2e37d53ecc581b297e",
+    ".agents/skills/branch-naming/SKILL.md": "284eb821205a630b4a72dd849048ccbb9fa249ad2e6ff6637a9ebfd493e045bf",
     ".codex/hooks.json": "03becbafbaa417140ca130dcd4b15eb9f8a0ef9ea33bdaafe42b4e126e50b087",
     ".github/hooks/branch-name-enforcement.json": "376e430de468b0f2712c3d55812a06b5e39e43b6813f5d157d7b85c85fa41c20",
-    ".github/workflows/branch-name-enforcement.yml": "8f4942ce150771c3518d5586c7d0fd45b8a093c2fde4239d2ada30a25c5abf9c",
-    "docs/architecture/branch-naming-agent-enforcement.md": "eed038bd3dd15b08521ed38ad337980a6b8003730a82f91e43a74ba0c7f1ad0c",
-    "docs/branch-naming-policy.md": "99a9feb973421328c3ed1b3d41cc7529ef0a68405f9c9e7a5d9f1833ff8d60fb",
+    ".github/workflows/branch-name-enforcement.yml": "9a2cb0746287a6dbd1a2ebea6e689cc672d61ce1a52d66800ab2963cca37cf92",
+    "docs/architecture/branch-naming-agent-enforcement.md": "53c6625be3fae70bf0a02cb493b0e5a0d1f15120e10d2a155d2d6700d4651fd7",
+    "docs/branch-naming-policy.md": "dc1bf15e13a6cf645beeef353b1e56e45ef630a24d397ea8ff5a2a3fe23ab133",
     "docs/migrations/1.0.0-branch-naming.md": "78b2946c8f33e01244f56384d5beb70d2ff565454ddf56ebddfd924679517aba",
-    "scripts/agent_branch_name_hook.py": "cb3bb2d9d8fcf05526a74609a423e6d7efb093396a564ad8c2f08e5fa9378d11",
+    "scripts/agent_branch_name_hook.py": "464ebd6cf57f57fffb21a8779499f43b162153da4cb9a8530e38cdd6b66f3feb",
+    "scripts/branch_name_policy.py": "2bd5bf9072b4e451de89a62c96da00e4d4a6b453593683aeef7b72fdcf5f01a8",
     "scripts/check_branch_name.py": "4ab807c1d15007972ec8e9d8c65673a7f815051469fa05154053490c456a62ca",
-    "scripts/enforce_branch_name.py": "8defe075c28a8496e83e3b6db64ccf42c0046bfd3e5473203a4fdeb552dca1f2",
+    "scripts/enforce_branch_name.py": "9a8367a7f9f52abb8f123a1e4a51b9fa5b880a143f81919cec685b9a3bd97bbe",
     "scripts/github-repository-bootstrap/pending_actions.py": "3020c5f8d9c7626a3de2f1ddf401d83cf55a89ed77d1fe418e5170813b881e94"
   }
 }
