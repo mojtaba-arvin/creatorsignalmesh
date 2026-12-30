@@ -338,7 +338,7 @@ class AdoptionReconciliationAcceptanceTests(unittest.TestCase):
         source = (ROOT / "migration-bases/gateway-capabilities-v2.md").read_text(encoding="utf-8")
         heading = "## Required operation routing — do not stop at Connector capability gaps"
         block = source[source.index(heading):].rstrip()
-        existing = ("# Repository instructions\\n" + block + "\\n").encode()
+        existing = ("# Repository instructions\\n" + block + "\n").encode()
         result = plan_agents_guidance(existing, gateway_routing_block=block)
         self.assertEqual(result["status"], "READY")
         self.assertEqual(result["action"], "replace")
@@ -1170,6 +1170,124 @@ class AdoptionReconciliationAcceptanceTests(unittest.TestCase):
                 self.assertEqual(entry["migration_id"], expected_migration)
                 self.assertEqual(digest(base), entry["sha256"])
 
+    def test_22_gateway_v040_pin_selects_the_byte_identical_v033_base(self):
+        ref = "1adf15e1a814099b07c9430b4a83ce0162de8e26"
+        previous_ref = "8b0b156156411db9cc4ba964e71cbe420a0dc75a"
+        entry = GATEWAY_CAPABILITY_BASES[ref]
+        previous = GATEWAY_CAPABILITY_BASES[previous_ref]
+        base = (ROOT / entry["source_path"]).read_bytes()
+
+        self.assertEqual(entry["version"], "0.4.0")
+        self.assertEqual(entry["source_path"], previous["source_path"])
+        self.assertEqual(entry["sha256"], previous["sha256"])
+        self.assertEqual(digest(base), entry["sha256"])
+        self.assertEqual(entry["skill_blob_sha"], "9cc8845eafd29fdcfa18119ce93334098e2e5b6f")
+        self.assertEqual(entry["capability_catalog_path"], "templates/agent-capabilities.md")
+        self.assertEqual(entry["capability_catalog_blob_sha"], "66a3344912f9dcff353b2ae66fd0e1fbb0c5c8ec")
+
+        gateway_source = {
+            "repository": "mojtaba-arvin/github-agent-gateway",
+            "repository_id": 1485549376,
+            "app_id": 6081322,
+            "visibility": "public",
+            "commit": ref,
+            "version": "0.4.0",
+        }
+        locator = {
+            "schema_version": 1,
+            "gateway_repository": gateway_source["repository"],
+            "gateway_ref": ref,
+            "gateway_repository_id": gateway_source["repository_id"],
+            "gateway_app_id": gateway_source["app_id"],
+            "gateway_visibility": gateway_source["visibility"],
+            "gateway_skill_version": gateway_source["version"],
+        }
+        lock = {
+            "schema_version": 1,
+            "document_type": "gateway_agent_skill_lock",
+            "skill": "github-agent-gateway",
+            "source": {
+                "repository_config": ".github/agent-gateway.json",
+                "repository_field": "gateway_repository",
+                "ref_field": "gateway_ref",
+                "ref": ref,
+                "path": "skills/github-agent-gateway/SKILL.md",
+                "version_file": "VERSION",
+            },
+            "version": "0.4.0",
+        }
+        destination_files = {
+            ".github/agent-capabilities.md": base,
+            ".github/agent-gateway.json": json.dumps(locator).encode("utf-8"),
+            ".github/agent-gateway-skill.json": json.dumps(lock).encode("utf-8"),
+        }
+        selected_base, selected_ref = select_gateway_capability_base(
+            gateway_source=gateway_source,
+            destination_files=destination_files,
+            capability_bases={ref: base},
+        )
+        self.assertEqual(selected_base, base)
+        self.assertEqual(selected_ref, ref)
+
+    def test_23_gateway_v083_pin_selects_the_byte_identical_v040_base(self):
+        ref = "e2735e19014b2be88633d346fc465056b153a3f2"
+        previous_ref = "1adf15e1a814099b07c9430b4a83ce0162de8e26"
+        entry = GATEWAY_CAPABILITY_BASES[ref]
+        previous = GATEWAY_CAPABILITY_BASES[previous_ref]
+        base = (ROOT / entry["source_path"]).read_bytes()
+
+        self.assertEqual(entry["version"], "0.8.3")
+        self.assertEqual(entry["source_path"], previous["source_path"])
+        self.assertEqual(entry["sha256"], previous["sha256"])
+        self.assertEqual(digest(base), entry["sha256"])
+        self.assertEqual(entry["skill_blob_sha"], "f46e6d4458c62745d9909249b99fff420e7ec15e")
+        self.assertEqual(entry["capability_catalog_path"], "templates/agent-capabilities.md")
+        self.assertEqual(entry["capability_catalog_blob_sha"], "66a3344912f9dcff353b2ae66fd0e1fbb0c5c8ec")
+
+        gateway_source = {
+            "repository": "mojtaba-arvin/github-agent-gateway",
+            "repository_id": 1485549376,
+            "app_id": 6081322,
+            "visibility": "public",
+            "commit": ref,
+            "version": "0.8.3",
+        }
+        locator = {
+            "schema_version": 1,
+            "gateway_repository": gateway_source["repository"],
+            "gateway_ref": ref,
+            "gateway_repository_id": gateway_source["repository_id"],
+            "gateway_app_id": gateway_source["app_id"],
+            "gateway_visibility": gateway_source["visibility"],
+            "gateway_skill_version": gateway_source["version"],
+        }
+        lock = {
+            "schema_version": 1,
+            "document_type": "gateway_agent_skill_lock",
+            "skill": "github-agent-gateway",
+            "source": {
+                "repository_config": ".github/agent-gateway.json",
+                "repository_field": "gateway_repository",
+                "ref_field": "gateway_ref",
+                "ref": ref,
+                "path": "skills/github-agent-gateway/SKILL.md",
+                "version_file": "VERSION",
+            },
+            "version": "0.8.3",
+        }
+        destination_files = {
+            ".github/agent-capabilities.md": base,
+            ".github/agent-gateway.json": json.dumps(locator).encode("utf-8"),
+            ".github/agent-gateway-skill.json": json.dumps(lock).encode("utf-8"),
+        }
+        selected_base, selected_ref = select_gateway_capability_base(
+            gateway_source=gateway_source,
+            destination_files=destination_files,
+            capability_bases={ref: base},
+        )
+        self.assertEqual(selected_base, base)
+        self.assertEqual(selected_ref, ref)
+
     def test_22_bootstrap_manifest_keeps_its_separate_template_reconciliation_digest(self):
         manifest = json.loads((ROOT / "bootstrap-manifest.json").read_text(encoding="utf-8"))
         rule = manifest["desired_state"]["managed_paths"][".github/agent-capabilities.md"]["reconciliation"]
@@ -1238,6 +1356,135 @@ class AdoptionReconciliationAcceptanceTests(unittest.TestCase):
                 destination_files=mismatched_files,
                 capability_bases={ref: base},
             )
+
+    def test_update_policy_v1_merges_identical_schema_addition_and_unions_migration_ids(self):
+        base_doc = {
+            "$defs": {
+                "managed_path": {
+                    "properties": {
+                        "reconciliation": {
+                            "properties": {
+                                "migration_id": {"enum": ["legacy-agent-policy-v1"]},
+                            },
+                        },
+                    },
+                },
+            },
+            "properties": {"schema_version": {"const": 2}},
+        }
+        source_doc = json.loads(json.dumps(base_doc))
+        destination_doc = json.loads(json.dumps(base_doc))
+        policy_ref = {"$ref": "#/$defs/update_policy"}
+        policy_definition = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["enabled"],
+            "properties": {"enabled": {"type": "boolean"}},
+        }
+        for document in (source_doc, destination_doc):
+            document["properties"]["update_policy"] = policy_ref
+            document["$defs"]["update_policy"] = policy_definition
+        source_doc["$defs"]["managed_path"]["properties"]["source_sha256"] = {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+        }
+        source_doc["$defs"]["managed_path"]["properties"]["reconciliation"]["properties"]["migration_id"]["enum"] = [
+            "legacy-agent-policy-v1",
+            "update-policy-v1",
+            "template-update-three-way-v1",
+        ]
+        destination_doc["$defs"]["managed_path"]["properties"]["reconciliation"]["properties"]["migration_id"]["enum"] = [
+            "legacy-agent-policy-v1",
+            "update-policy-v1",
+        ]
+        encode = lambda document: (json.dumps(document, indent=2) + "\n").encode("utf-8")
+        base, source, destination = encode(base_doc), encode(source_doc), encode(destination_doc)
+
+        merged = reconcile_file(
+            path="bootstrap-manifest.schema.json",
+            source=source,
+            source_mode="100644",
+            destination=destination,
+            destination_mode="100644",
+            base=base,
+            rule=self.rule("update-policy-v1", base),
+        )
+        self.assertEqual(merged["status"], "READY")
+        self.assertEqual(merged["kind"], "THREE_WAY_MERGE")
+        result = json.loads(merged["content"].decode("utf-8"))
+        self.assertEqual(
+            result["$defs"]["managed_path"]["properties"]["reconciliation"]["properties"]["migration_id"]["enum"],
+            ["legacy-agent-policy-v1", "update-policy-v1", "template-update-three-way-v1"],
+        )
+        self.assertIn("source_sha256", result["$defs"]["managed_path"]["properties"])
+        self.assertEqual(result["properties"]["update_policy"], policy_ref)
+        self.assertEqual(result["$defs"]["update_policy"], policy_definition)
+
+        divergent = json.loads(json.dumps(destination_doc))
+        divergent["$defs"]["update_policy"]["properties"]["enabled"]["type"] = "string"
+        conflict = reconcile_file(
+            path="bootstrap-manifest.schema.json",
+            source=source,
+            source_mode="100644",
+            destination=encode(divergent),
+            destination_mode="100644",
+            base=base,
+            rule=self.rule("update-policy-v1", base),
+        )
+        self.assertEqual(conflict["status"], "BLOCKED")
+        self.assertEqual(conflict["kind"], "THREE_WAY_CONFLICT")
+        self.assertEqual(conflict["reason"], "UPDATE_POLICY_SCHEMA_DIVERGED")
+
+        wrong_path = reconcile_file(
+            path="other-schema.json",
+            source=source,
+            source_mode="100644",
+            destination=destination,
+            destination_mode="100644",
+            base=base,
+            rule=self.rule("update-policy-v1", base),
+        )
+        self.assertEqual(wrong_path["status"], "BLOCKED")
+        self.assertEqual(wrong_path["reason"], "UPDATE_POLICY_MIGRATION_PATH_UNSUPPORTED")
+
+    def test_template_update_three_way_v1_merges_disjoint_edits_and_fails_closed(self):
+        path = "docs/example.txt"
+        base = b"first: base\nmiddle: unchanged\nlast: base\n"
+        source = b"first: source\nmiddle: unchanged\nlast: base\n"
+        destination = b"first: base\nmiddle: unchanged\nlast: destination\n"
+        rule = self.rule("template-update-three-way-v1", base)
+
+        merged = reconcile_file(
+            path=path, source=source, source_mode="100644",
+            destination=destination, destination_mode="100644",
+            base=base, rule=rule,
+        )
+        self.assertEqual(merged["status"], "READY")
+        self.assertEqual(merged["kind"], "THREE_WAY_MERGE")
+        self.assertEqual(merged["migration_id"], "template-update-three-way-v1")
+        self.assertEqual(
+            merged["content"],
+            b"first: source\nmiddle: unchanged\nlast: destination\n",
+        )
+
+        overlapping_destination = b"first: destination\nmiddle: unchanged\nlast: base\n"
+        conflict = reconcile_file(
+            path=path, source=source, source_mode="100644",
+            destination=overlapping_destination, destination_mode="100644",
+            base=base, rule=rule,
+        )
+        self.assertEqual(conflict["status"], "BLOCKED")
+        self.assertEqual(conflict["kind"], "THREE_WAY_CONFLICT")
+
+        invalid_rule = self.rule("template-update-three-way-v1", base + b"tampered\n")
+        invalid = reconcile_file(
+            path=path, source=source, source_mode="100644",
+            destination=destination, destination_mode="100644",
+            base=base, rule=invalid_rule,
+        )
+        self.assertEqual(invalid["status"], "BLOCKED")
+        self.assertEqual(invalid["kind"], "INVALID_RECONCILIATION_RULE")
+
 
 if __name__ == "__main__":
     unittest.main()
