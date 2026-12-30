@@ -19,6 +19,10 @@ sys.path.insert(0, str(ROOT / "scripts/github-repository-bootstrap"))
 
 from template_update import (  # noqa: E402
     branch_content_matches_plan,
+    extract_destination_branch_pattern,
+    load_destination_branch_policy,
+    template_update_branch_name,
+    format_update_pr_body,
     api,
     graphql,
     create_pull_request_rest,
@@ -26,6 +30,7 @@ from template_update import (  # noqa: E402
     GitHubAPIError,
     destination_head_is_current,
     plan_update,
+    load_applied_source_bases,
     agent_policy_preservation_verification,
     prepare_self_adoption_target_manifest,
     SELF_ADOPTION_COMMIT_MESSAGE,
@@ -44,13 +49,15 @@ from template_update import (  # noqa: E402
     git_blob_sha,
     resolve_commit,
     validate_contract,
+    validate_destination_manifest_for_update,
     load_destination_compatibility_contract,
     tree_map,
     main as template_update_main,
 )
-from adoption_contract import combine_composite_plan  # noqa: E402
+from adoption_contract import combine_composite_plan, canonical_plan_document  # noqa: E402
 from github_api_client import CliGitHubApiClient, GitHubTokenApiClient, current_github_api_client, use_github_api_client
 from check_commit_message import validate as validate_commit_message
+from check_branch_name import valid_name
 
 
 def digest(value: bytes) -> str:
@@ -61,6 +68,276 @@ MANIFEST = __import__("json").loads((ROOT / "bootstrap-manifest.json").read_text
 MANIFEST_SCHEMA = __import__("json").loads((ROOT / "bootstrap-manifest.schema.json").read_text(encoding="utf-8"))
 MATRIX = __import__("json").loads((ROOT / "component-compatibility.json").read_text(encoding="utf-8"))
 MATRIX_SCHEMA = __import__("json").loads((ROOT / "component-compatibility.schema.json").read_text(encoding="utf-8"))
+
+
+class TemplateUpdateBranchAndPRBodyTests(unittest.TestCase):
+    def test_consumer_update_branch_uses_canonical_issue_name(self):
+        source_a = "a" * 40
+        source_b = "b" * 40
+        policy = {
+            "contract": "bootstrap-no-slug-v1", "source_paths": [],
+            "source_sha256": {}, "pattern": None,
+        }
+        branch_a = template_update_branch_name(397, source_a, destination_branch_policy=policy)
+        branch_b = template_update_branch_name(397, source_b, destination_branch_policy=policy)
+        self.assertEqual(branch_a, "chore/issue-397")
+        self.assertEqual(branch_a, branch_b)
+        self.assertTrue(valid_name(branch_a))
+
+    def test_consumer_update_branch_rejects_missing_destination_policy(self):
+        with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_REQUIRED"):
+            template_update_branch_name(397, "a" * 40)
+
+    def test_self_adoption_keeps_bootstrap_no_slug_branch_policy(self):
+        self.assertEqual(
+            template_update_branch_name(1100, "b" * 40, self_adoption=True),
+            "chore/issue-1100",
+        )
+
+    def test_consumer_update_branch_uses_slug_required_destination_policy(self):
+        policy = {
+            "contract": "destination-branch-pattern-v1",
+            "source_paths": ["scripts/check_branch_name.py"],
+            "source_sha256": {"scripts/check_branch_name.py": "a" * 64},
+            "pattern": r"^(main|chore/issue-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)$",
+        }
+        self.assertEqual(
+            template_update_branch_name(451, "a" * 40, destination_branch_policy=policy),
+            "chore/issue-451-update-shared-template",
+        )
+
+    def test_consumer_update_branch_uses_destination_no_slug_policy(self):
+        policy = {
+            "contract": "destination-branch-pattern-v1",
+            "source_paths": ["scripts/check_branch_name.py"],
+            "source_sha256": {"scripts/check_branch_name.py": "b" * 64},
+            "pattern": r"^(main|chore/issue-[0-9]+)$",
+        }
+        self.assertEqual(
+            template_update_branch_name(451, "a" * 40, destination_branch_policy=policy),
+            "chore/issue-451",
+        )
+
+    def test_destination_branch_pattern_is_parsed_without_executing_source(self):
+        source = """import re
+PATTERN = re.compile(
+    r"^(main|chore/issue-[0-9]+-"
+    r"[a-z0-9]+(-[a-z0-9]+)*)$"
+)
+"""
+        expected = r"^(main|chore/issue-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)$"
+        self.assertEqual(extract_destination_branch_pattern(source), expected)
+        with self.assertRaisesRegex(ValueError, "UNSUPPORTED"):
+            extract_destination_branch_pattern("PATTERN = build_pattern()")
+
+    def test_destination_branch_policy_binds_exact_validator_content(self):
+        source = """import re
+PATTERN = re.compile(
+    r"^(main|chore/issue-[0-9]+-"
+    r"[a-z0-9]+(-[a-z0-9]+)*)$"
+)
+""".encode()
+        entries = {"scripts/check_branch_name.py": {"path": "scripts/check_branch_name.py", "sha": "c" * 40, "mode": "100644"}}
+        with patch("template_update.tree_map", return_value=("d" * 40, entries)), patch(
+            "template_update.decode_blob", return_value=source
+        ):
+            policy = load_destination_branch_policy("example/target", entries, {})
+        self.assertEqual(policy["contract"], "destination-branch-pattern-v1")
+        self.assertEqual(policy["source_paths"], ["scripts/check_branch_name.py"])
+        self.assertEqual(policy["pattern"], r"^(main|chore/issue-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)$")
+        self.assertEqual(policy["source_sha256"]["scripts/check_branch_name.py"], hashlib.sha256(source).hexdigest())
+
+    def test_exact_bootstrap_default_policy_is_bound_by_source_blobs(self):
+        paths = (
+            "scripts/check_branch_name.py",
+            "scripts/branch_name_policy.py",
+            ".github/workflows/branch-name-enforcement.yml",
+            ".github/hooks/branch-name-enforcement.json",
+            "docs/branch-naming-policy.md",
+            ".agents/skills/branch-naming/SKILL.md",
+        )
+        shas = {path: chr(ord("c") + index) * 40 for index, path in enumerate(paths)}
+        entries = {
+            path: {"path": path, "sha": shas[path], "mode": "100644"}
+            for path in paths
+        }
+        source_entries = {
+            path: {"path": path, "sha": shas[path], "mode": "100644"}
+            for path in paths
+        }
+        contents = {path: f"immutable source bytes for {path}".encode() for path in paths}
+        with patch(
+            "template_update.decode_blob",
+            side_effect=lambda repository, entry, cache: contents[entry["path"]],
+        ):
+            policy = load_destination_branch_policy(
+                "example/target", entries, {}, source_entries=source_entries
+            )
+        self.assertEqual(policy["contract"], "bootstrap-no-slug-v1")
+        self.assertEqual(policy["source_paths"], sorted(paths))
+        self.assertEqual(
+            policy["bootstrap_default_source_blobs"],
+            {path: shas[path] for path in paths},
+        )
+        self.assertEqual(
+            policy["source_sha256"],
+            {path: hashlib.sha256(contents[path]).hexdigest() for path in paths},
+        )
+
+    def test_modified_default_validator_is_not_treated_as_bootstrap_default(self):
+        paths = ("scripts/check_branch_name.py", "scripts/branch_name_policy.py")
+        source_entries = {
+            path: {"path": path, "sha": "c" * 40, "mode": "100644"}
+            for path in paths
+        }
+        entries = {
+            "scripts/check_branch_name.py": {
+                "path": "scripts/check_branch_name.py", "sha": "d" * 40, "mode": "100644"
+            },
+            "scripts/branch_name_policy.py": {
+                "path": "scripts/branch_name_policy.py", "sha": "c" * 40, "mode": "100644"
+            },
+        }
+        with patch("template_update.decode_blob", return_value=b"PATTERN = build_pattern()"):
+            with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_UNSUPPORTED"):
+                load_destination_branch_policy(
+                    "example/target", entries, {}, source_entries=source_entries
+                )
+
+    def test_literal_custom_validator_takes_precedence_over_default_validator(self):
+        pattern_source = b'import re\nPATTERN = re.compile(r"^(main|feat/issue-[0-9]+-[a-z0-9]+)$")\n'
+        entries = {
+            "scripts/validate_branch_name.py": {
+                "path": "scripts/validate_branch_name.py", "sha": "a" * 40, "mode": "100644"
+            },
+            "scripts/check_branch_name.py": {
+                "path": "scripts/check_branch_name.py", "sha": "b" * 40, "mode": "100644"
+            },
+        }
+        with patch("template_update.decode_blob", return_value=pattern_source):
+            policy = load_destination_branch_policy("example/target", entries, {})
+        self.assertEqual(policy["contract"], "destination-branch-pattern-v1")
+        self.assertEqual(policy["source_paths"], ["scripts/validate_branch_name.py"])
+        self.assertEqual(policy["pattern"], r"^(main|feat/issue-[0-9]+-[a-z0-9]+)$")
+
+    def test_modified_loader_or_enforcement_workflow_fails_closed(self):
+        source_paths = (
+            "scripts/check_branch_name.py",
+            "scripts/branch_name_policy.py",
+            ".github/workflows/branch-name-enforcement.yml",
+        )
+        source_entries = {
+            path: {"path": path, "sha": "c" * 40, "mode": "100644"}
+            for path in source_paths
+        }
+        entries = {
+            path: {"path": path, "sha": ("d" * 40 if path.endswith(".yml") else "c" * 40), "mode": "100644"}
+            for path in source_paths
+        }
+        with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_UNSUPPORTED"):
+            load_destination_branch_policy(
+                "example/target", entries, {}, source_entries=source_entries
+            )
+
+        entries[".github/workflows/branch-name-enforcement.yml"]["sha"] = "c" * 40
+        entries["scripts/branch_name_policy.py"]["sha"] = "d" * 40
+        with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_UNSUPPORTED"):
+            load_destination_branch_policy(
+                "example/target", entries, {}, source_entries=source_entries
+            )
+
+    def test_modified_informational_policy_document_fails_closed(self):
+        paths = (
+            "scripts/check_branch_name.py",
+            "scripts/branch_name_policy.py",
+            "docs/branch-naming-policy.md",
+        )
+        source_entries = {
+            path: {"path": path, "sha": "c" * 40, "mode": "100644"}
+            for path in paths
+        }
+        entries = {
+            path: {"path": path, "sha": ("d" * 40 if path.endswith(".md") else "c" * 40), "mode": "100644"}
+            for path in paths
+        }
+        with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_UNSUPPORTED"):
+            load_destination_branch_policy(
+                "example/target", entries, {}, source_entries=source_entries
+            )
+
+    def test_local_policy_document_prevents_default_fallback(self):
+        paths = ("scripts/check_branch_name.py", "scripts/branch_name_policy.py")
+        shas = {path: "c" * 40 for path in paths}
+        entries = {
+            path: {"path": path, "sha": shas[path], "mode": "100644"}
+            for path in paths
+        }
+        entries["docs/governance/branch-naming.md"] = {
+            "path": "docs/governance/branch-naming.md", "sha": "d" * 40, "mode": "100644"
+        }
+        source_entries = {
+            path: {"path": path, "sha": shas[path], "mode": "100644"}
+            for path in paths
+        }
+        with patch("template_update.decode_blob", return_value=b"same immutable source"):
+            with self.assertRaisesRegex(ValueError, "DESTINATION_BRANCH_POLICY_UNSUPPORTED"):
+                load_destination_branch_policy(
+                    "example/target", entries, {}, source_entries=source_entries
+                )
+
+    def test_destination_branch_policy_fails_closed_for_unparseable_policy_markers(self):
+        entries = {"docs/branch-naming-policy.md": {"path": "docs/branch-naming-policy.md", "sha": "f" * 40, "mode": "100644"}}
+        with patch("template_update.tree_map", return_value=("d" * 40, entries)):
+            with self.assertRaisesRegex(ValueError, "UNSUPPORTED"):
+                load_destination_branch_policy("example/target", entries, {})
+
+    def test_destination_branch_policy_uses_bootstrap_default_only_without_policy_markers(self):
+        with patch("template_update.tree_map", return_value=("d" * 40, {})):
+            policy = load_destination_branch_policy("example/target", {}, {})
+        self.assertEqual(policy["contract"], "bootstrap-no-slug-v1")
+
+    def test_branch_name_rejects_invalid_issue_or_source(self):
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            template_update_branch_name(0, "a" * 40)
+        with self.assertRaisesRegex(ValueError, "full lowercase commit SHA"):
+            template_update_branch_name(397, "A" * 40)
+
+    def test_pr_body_contains_one_explicit_issue_field_and_merge_close_directive(self):
+        body = format_update_pr_body(397, "Apply the compatible managed update.\n\n")
+        self.assertEqual(body.count("Issue: #397"), 1)
+        self.assertEqual(body.count("Closes #397"), 1)
+
+
+    def test_canonical_plan_document_binds_destination_branch_policy(self):
+        plan = {
+            "status": "READY", "operations": [], "source_verification": [],
+            "destination_verification": [], "adopt_identical": [],
+            "reconciliation_evidence": [],
+            "gateway_child_validation": {"status": "READY", "mode": "BOOTSTRAP_CHILD"},
+            "agents_integration": {"status": "READY"}, "ownership": {},
+            "preserved_destination_paths": [], "conflicts": [], "summary": {},
+        }
+        kwargs = {
+            "target_repository": "example/target", "default_branch": "main",
+            "destination_base_sha": "b" * 40,
+            "source_repository": "mojtaba-arvin/github-repository-bootstrap",
+            "source_commit": "c" * 40,
+            "gateway_source": {
+                "repository": "mojtaba-arvin/github-agent-gateway",
+                "commit": "d" * 40, "version": "0.4.0",
+            },
+            "profile": "standard-agent",
+        }
+        without_policy = canonical_plan_document(**kwargs, plan=plan)
+        plan["destination_branch_policy"] = {
+            "contract": "destination-branch-pattern-v1",
+            "source_paths": ["scripts/check_branch_name.py"],
+            "source_sha256": {"scripts/check_branch_name.py": "e" * 64},
+            "pattern": r"^chore/issue-[0-9]+-[a-z0-9]+$",
+        }
+        with_policy = canonical_plan_document(**kwargs, plan=plan)
+        self.assertNotEqual(without_policy, with_policy)
+        self.assertEqual(with_policy["plan"]["destination_branch_policy"]["pattern"], r"^chore/issue-[0-9]+-[a-z0-9]+$")
 
 
 class DestinationCompatibilityContractTests(unittest.TestCase):
@@ -177,7 +454,7 @@ class TemplateUpdatePlanTests(unittest.TestCase):
             "target_base_sha": "b" * 40,
         }
 
-    def plan(self, destination_files=None, destination_modes=None, source_files=None):
+    def plan(self, destination_files=None, destination_modes=None, source_files=None, reconciliation_bases=None):
         return plan_update(
             copy.deepcopy(self.destination),
             copy.deepcopy(self.source),
@@ -185,8 +462,116 @@ class TemplateUpdatePlanTests(unittest.TestCase):
             source_files if source_files is not None else {self.path: self.new},
             destination_modes if destination_modes is not None else {self.path: "100644"},
             {self.path: "100644"},
+            reconciliation_bases=reconciliation_bases,
             **self.common,
         )
+
+    def test_applied_source_base_merges_disjoint_destination_edits_and_tracks_source_digest(self):
+        path = self.path
+        base = b"first\nold baseline\nlast\n"
+        source_content = b"first\nnew baseline\nlast\n"
+        destination_content = b"first local\nold baseline\nlast\n"
+        destination = copy.deepcopy(self.destination)
+        destination["desired_state"]["managed_paths"][path]["sha256"] = digest(base)
+        destination["applied_state"] = {
+            "status": "APPLIED",
+            "source_repository": "mojtaba-arvin/github-repository-bootstrap",
+            "source_commit": "c" * 40,
+            "operations": [],
+        }
+        source = copy.deepcopy(self.source)
+        source["desired_state"]["managed_paths"][path]["sha256"] = digest(source_content)
+        result = plan_update(
+            destination, source, {path: destination_content}, {path: source_content},
+            {path: "100644"}, {path: "100644"},
+            source_repository="mojtaba-arvin/github-repository-bootstrap",
+            source_commit="d" * 40, target_base_sha="e" * 40,
+            reconciliation_bases={path: base},
+        )
+        self.assertEqual(result["status"], "READY")
+        merged = result["operations"][0]["content"]
+        self.assertEqual(merged, b"first local\nnew baseline\nlast\n")
+        updated_entry = result["updated_manifest"]["desired_state"]["managed_paths"][path]
+        self.assertEqual(updated_entry["sha256"], digest(merged))
+        self.assertEqual(updated_entry["source_sha256"], digest(source_content))
+        self.assertEqual(result["reconciliation_evidence"][0]["kind"], "THREE_WAY_MERGE")
+
+    def test_applied_source_base_overlapping_edits_remain_blocked(self):
+        path = self.path
+        base = b"first\nold baseline\nlast\n"
+        source_content = b"first\nnew source\nlast\n"
+        destination_content = b"first\nnew local\nlast\n"
+        destination = copy.deepcopy(self.destination)
+        destination["desired_state"]["managed_paths"][path]["sha256"] = digest(base)
+        destination["applied_state"] = {
+            "status": "APPLIED",
+            "source_repository": "mojtaba-arvin/github-repository-bootstrap",
+            "source_commit": "c" * 40,
+            "operations": [],
+        }
+        source = copy.deepcopy(self.source)
+        source["desired_state"]["managed_paths"][path]["sha256"] = digest(source_content)
+        result = plan_update(
+            destination, source, {path: destination_content}, {path: source_content},
+            {path: "100644"}, {path: "100644"},
+            source_repository="mojtaba-arvin/github-repository-bootstrap",
+            source_commit="d" * 40, target_base_sha="e" * 40,
+            reconciliation_bases={path: base},
+        )
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["operations"], [])
+        self.assertEqual(result["conflicts"][0]["reconciliation_reason"], "THREE_WAY_CONFLICT")
+
+    def test_untracked_branch_policy_file_is_preserved_and_marked_repository_owned(self):
+        path = ".agents/skills/branch-naming/SKILL.md"
+        source = {
+            "schema_version": 2,
+            "desired_state": {"managed_paths": {
+                path: {"owner": "bootstrap-managed", "source_path": path, "sha256": digest(b"shared policy\n")}
+            }},
+        }
+        destination = {
+            "schema_version": 2,
+            "desired_state": {"managed_paths": {}},
+            "applied_state": {"status": "NOT_RECORDED", "operations": []},
+        }
+        local = b"destination-specific branch policy\n"
+        result = plan_update(
+            destination, source, {path: local}, {path: b"shared policy\n"},
+            {path: "100644"}, {path: "100644"},
+            source_repository="mojtaba-arvin/github-repository-bootstrap",
+            source_commit="a" * 40, target_base_sha="b" * 40,
+        )
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(result["operations"], [])
+        self.assertEqual(result["preserved_untracked_paths"], [path])
+        self.assertEqual(result["updated_manifest"]["desired_state"]["managed_paths"][path], {
+            "owner": "repository-owned"
+        })
+
+    def test_load_applied_source_bases_requires_exact_manifest_digest(self):
+        path = self.path
+        base = b"previous baseline\n"
+        manifest = {
+            "applied_state": {
+                "status": "APPLIED",
+                "source_repository": "mojtaba-arvin/github-repository-bootstrap",
+                "source_commit": "c" * 40,
+            },
+            "desired_state": {"managed_paths": {
+                path: {"owner": "bootstrap-managed", "source_path": path, "sha256": digest(base)}
+            }},
+        }
+        ancestry = SimpleNamespace(returncode=0, stdout=b"")
+        shown = SimpleNamespace(returncode=0, stdout=base)
+        with patch("template_update.run_source_git", side_effect=[ancestry, shown]) as run:
+            bases = load_applied_source_bases(Path("."), manifest, "d" * 40)
+        self.assertEqual(bases, {path: base})
+        self.assertEqual(run.call_count, 2)
+
+        manifest["desired_state"]["managed_paths"][path]["sha256"] = "0" * 64
+        with patch("template_update.run_source_git", side_effect=[ancestry, shown]):
+            self.assertEqual(load_applied_source_bases(Path("."), manifest, "d" * 40), {})
 
     def test_git_database_api_failure_is_not_masked_by_undefined_flag(self):
         failed = SimpleNamespace(returncode=1, stdout="", stderr="HTTP 403: Resource not accessible by integration")
@@ -836,6 +1221,7 @@ class TemplateUpdatePlanTests(unittest.TestCase):
     def test_component_merge_preserves_destination_admin_observation_and_evidence(self):
         destination = copy.deepcopy(MANIFEST)
         destination_admin = destination["repository_administration"]
+        destination_admin["desired"]["delete_branch_on_merge"] = False
         destination_admin["observed"]["status"] = "OBSERVED"
         destination_admin["observed"]["observed_at"] = "2026-12-17T01:02:03Z"
         destination_admin["observed"]["settings"]["allow_auto_merge"] = True
@@ -848,6 +1234,25 @@ class TemplateUpdatePlanTests(unittest.TestCase):
 
         updated = merge_source_components(destination, source, source_commit=source["desired_state"]["components"]["github-repository-bootstrap"]["commit"])
         self.assertEqual(updated["repository_administration"], expected)
+        self.assertIs(updated["repository_administration"]["desired"]["delete_branch_on_merge"], False)
+
+    def test_component_merge_preserves_explicit_false_branch_deletion_policy(self):
+        destination = copy.deepcopy(MANIFEST)
+        destination["repository_administration"]["desired"]["delete_branch_on_merge"] = False
+        source = copy.deepcopy(MANIFEST)
+        source["repository_administration"]["desired"]["delete_branch_on_merge"] = True
+
+        updated = merge_source_components(
+            destination,
+            source,
+            source_commit=source["desired_state"]["components"]["github-repository-bootstrap"]["commit"],
+        )
+
+        self.assertIs(updated["repository_administration"]["desired"]["delete_branch_on_merge"], False)
+        self.assertEqual(
+            updated["repository_administration"]["desired"],
+            destination["repository_administration"]["desired"],
+        )
 
     def make_gateway_child_validation(self, manifest):
         source = {
@@ -1426,6 +1831,126 @@ class TemplateUpdatePlanTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "BLOCKED")
         self.assertEqual(result["conflicts"][0]["reason"], "BOOTSTRAP_GATEWAY_OWNERSHIP_OVERLAP")
+
+
+class DestinationManifestSchemaUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.source_schema = copy.deepcopy(MANIFEST_SCHEMA)
+        self.destination_schema = json.loads(
+            (ROOT / "migration-bases/bootstrap-manifest-schema-v2.json").read_text(encoding="utf-8")
+        )
+        self.matrix = copy.deepcopy(MATRIX)
+        self.matrix_schema = copy.deepcopy(MATRIX_SCHEMA)
+        self.manifest = copy.deepcopy(MANIFEST)
+        self.manifest["repository"] = "example/legacy-project"
+        self.manifest["repository_administration"]["desired"]["delete_branch_on_merge"] = False
+
+    def test_existing_manifest_uses_pinned_source_schema_before_managed_schema_update(self):
+        with self.assertRaisesRegex(ValueError, "manifest contract invalid"):
+            validate_contract(
+                self.manifest,
+                self.destination_schema,
+                self.matrix,
+                self.matrix_schema,
+                "example/legacy-project",
+                check_component_compatibility=False,
+            )
+
+        validate_destination_manifest_for_update(
+            self.manifest,
+            self.destination_schema,
+            self.source_schema,
+            self.matrix,
+            self.matrix_schema,
+            "example/legacy-project",
+        )
+
+    def test_manifest_invalid_under_pinned_source_schema_still_fails_closed(self):
+        invalid = copy.deepcopy(self.manifest)
+        invalid["repository_administration"]["desired"]["delete_branch_on_merge"] = "false"
+        with self.assertRaisesRegex(ValueError, "manifest contract invalid"):
+            validate_destination_manifest_for_update(
+                invalid,
+                self.destination_schema,
+                self.source_schema,
+                self.matrix,
+                self.matrix_schema,
+                "example/legacy-project",
+            )
+
+    def test_unsupported_destination_schema_draft_fails_closed(self):
+        unsupported = copy.deepcopy(self.destination_schema)
+        unsupported["$schema"] = "http://json-schema.org/draft-07/schema#"
+        with self.assertRaisesRegex(ValueError, "destination manifest schema uses an unsupported JSON Schema draft"):
+            validate_destination_manifest_for_update(
+                self.manifest,
+                unsupported,
+                self.source_schema,
+                self.matrix,
+                self.matrix_schema,
+                "example/legacy-project",
+            )
+
+    def test_exact_historical_schema_base_updates_and_conflicting_custom_edit_blocks(self):
+        path = "bootstrap-manifest.schema.json"
+        base = (ROOT / "migration-bases/bootstrap-manifest-schema-v2.json").read_bytes()
+        source = (ROOT / path).read_bytes()
+        source_manifest = {
+            "schema_version": 2,
+            "desired_state": {"managed_paths": {
+                path: {"owner": "bootstrap-managed", "source_path": path, "sha256": digest(source)}
+            }},
+        }
+        destination_manifest = {
+            "schema_version": 2,
+            "desired_state": {"managed_paths": {
+                path: {"owner": "bootstrap-managed", "source_path": path, "sha256": digest(base)}
+            }},
+        }
+        common = {
+            "source_repository": "mojtaba-arvin/github-repository-bootstrap",
+            "source_commit": "a" * 40,
+            "target_base_sha": "b" * 40,
+        }
+
+        ready = plan_update(
+            destination_manifest,
+            source_manifest,
+            {path: base},
+            {path: source},
+            {path: "100644"},
+            {path: "100644"},
+            **common,
+        )
+        self.assertEqual(ready["status"], "READY", ready)
+        self.assertEqual([item["path"] for item in ready["operations"]], [path])
+        self.assertEqual(ready["operations"][0]["content"], source)
+
+        custom = base.replace(
+            b'"delete_branch_on_merge": {\n              "const": true',
+            b'"delete_branch_on_merge": {\n              "const": false',
+            1,
+        )
+        self.assertNotEqual(custom, base)
+        destination_manifest["applied_state"] = {
+            "status": "APPLIED",
+            "source_repository": common["source_repository"],
+            "source_commit": "c" * 40,
+            "operations": [],
+        }
+        blocked = plan_update(
+            destination_manifest,
+            source_manifest,
+            {path: custom},
+            {path: source},
+            {path: "100644"},
+            {path: "100644"},
+            reconciliation_bases={path: base},
+            **common,
+        )
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["operations"], [])
+        self.assertEqual(blocked["conflicts"][0]["path"], path)
 
 
 class SelfAdoptionTargetManifestTests(unittest.TestCase):
