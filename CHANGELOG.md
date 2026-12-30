@@ -4,6 +4,12 @@ All notable user-visible changes to GitHub Repository Bootstrap are recorded her
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-30
+
+### Changed
+- Refresh the managed repository baseline, including Gateway attestation and adoption reconciliation contracts, component compatibility metadata, and the canonical issue-branch policy attestation.
+
+
 ## [1.0.9] - 2026-12-25
 
 ### Fixed
