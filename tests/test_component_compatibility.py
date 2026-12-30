@@ -556,7 +556,9 @@ class ComponentCompatibilityTests(unittest.TestCase):
         gateway["commit"] = "a" * 40
         manifest["gateway"]["skill_version"] = "0.8.3"
         manifest["gateway"]["commit"] = "a" * 40
-        self.assertEqual(validate_manifest_compatibility(manifest, MATRIX), [])
+        errors = validate_manifest_compatibility(manifest, MATRIX)
+        self.assertTrue(errors)
+        self.assertTrue(any("github-agent-gateway" in error for error in errors))
 
     def test_manifest_rejects_gateway_version_below_compatibility_floor(self):
         manifest = json.loads(json.dumps(MANIFEST))
@@ -614,7 +616,7 @@ class ComponentCompatibilityTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-    def test_manifest_accepts_newer_gateway_version_with_immutable_commit(self):
+    def test_manifest_rejects_unsupported_legacy_gateway_pair(self):
         manifest = json.loads(json.dumps(MANIFEST))
         gateway = manifest["desired_state"]["components"]["github-agent-gateway"]
         gateway["version"] = "0.3.3"
