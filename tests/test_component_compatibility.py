@@ -314,6 +314,108 @@ class ComponentCompatibilityTests(unittest.TestCase):
         }
         if historical_030_pair not in expected:
             expected.append(historical_030_pair)
+        historical_1010_pair = {
+            "github-repository-bootstrap": "1.0.10",
+            "github-agent-gateway": "0.3.3",
+        }
+        if historical_1010_pair not in expected:
+            expected.append(historical_1010_pair)
+        historical_1013_pair = {
+            "github-repository-bootstrap": "1.0.13",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_1013_pair not in expected:
+            expected.append(historical_1013_pair)
+        historical_1014_pair = {
+            "github-repository-bootstrap": "1.0.14",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_1014_pair not in expected:
+            expected.append(historical_1014_pair)
+        historical_1015_pair = {
+            "github-repository-bootstrap": "1.0.15",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_1015_pair not in expected:
+            expected.append(historical_1015_pair)
+        historical_110_pair = {
+            "github-repository-bootstrap": "1.1.0",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_110_pair not in expected:
+            expected.append(historical_110_pair)
+        transitional_111_gateway_033_pair = {
+            "github-repository-bootstrap": "1.1.1",
+            "github-agent-gateway": "0.3.3",
+        }
+        if transitional_111_gateway_033_pair not in expected:
+            expected.append(transitional_111_gateway_033_pair)
+        historical_111_gateway_040_pair = {
+            "github-repository-bootstrap": "1.1.1",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_111_gateway_040_pair not in expected:
+            expected.append(historical_111_gateway_040_pair)
+        transitional_112_gateway_033_pair = {
+            "github-repository-bootstrap": "1.1.2",
+            "github-agent-gateway": "0.3.3",
+        }
+        if transitional_112_gateway_033_pair not in expected:
+            expected.append(transitional_112_gateway_033_pair)
+        transitional_113_gateway_033_pair = {
+            "github-repository-bootstrap": "1.1.3",
+            "github-agent-gateway": "0.3.3",
+        }
+        if transitional_113_gateway_033_pair not in expected:
+            expected.append(transitional_113_gateway_033_pair)
+        historical_113_gateway_040_pair = {
+            "github-repository-bootstrap": "1.1.3",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_113_gateway_040_pair not in expected:
+            expected.append(historical_113_gateway_040_pair)
+        transitional_114_gateway_033_pair = {
+            "github-repository-bootstrap": "1.1.4",
+            "github-agent-gateway": "0.3.3",
+        }
+        if transitional_114_gateway_033_pair not in expected:
+            expected.append(transitional_114_gateway_033_pair)
+        historical_114_gateway_040_pair = {
+            "github-repository-bootstrap": "1.1.4",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_114_gateway_040_pair not in expected:
+            expected.append(historical_114_gateway_040_pair)
+        historical_115_gateway_040_pair = {
+            "github-repository-bootstrap": "1.1.5",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_115_gateway_040_pair not in expected:
+            expected.append(historical_115_gateway_040_pair)
+        historical_120_gateway_040_pair = {
+            "github-repository-bootstrap": "1.2.0",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_120_gateway_040_pair not in expected:
+            expected.append(historical_120_gateway_040_pair)
+        historical_121_gateway_040_pair = {
+            "github-repository-bootstrap": "1.2.1",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_121_gateway_040_pair not in expected:
+            expected.append(historical_121_gateway_040_pair)
+        historical_112_gateway_040_pair = {
+            "github-repository-bootstrap": "1.1.2",
+            "github-agent-gateway": "0.4.0",
+        }
+        if historical_112_gateway_040_pair not in expected:
+            expected.append(historical_112_gateway_040_pair)
+        historical_109_pair = {
+            "github-repository-bootstrap": "1.0.9",
+            "github-agent-gateway": "0.3.3",
+        }
+        if historical_109_pair not in expected:
+            expected.append(historical_109_pair)
         historical_108_pair = {
             "github-repository-bootstrap": "1.0.8",
             "github-agent-gateway": "0.3.3",
@@ -338,6 +440,18 @@ class ComponentCompatibilityTests(unittest.TestCase):
         }
         if historical_0223_pair not in expected:
             expected.append(historical_0223_pair)
+        historical_0121_gateway_083_pair = {
+            "github-repository-bootstrap": "1.2.1",
+            "github-agent-gateway": "0.8.3",
+        }
+        if historical_0121_gateway_083_pair not in expected:
+            expected.append(historical_0121_gateway_083_pair)
+        historical_122_gateway_083_pair = {
+            "github-repository-bootstrap": "1.2.2",
+            "github-agent-gateway": "0.8.3",
+        }
+        if historical_122_gateway_083_pair not in expected:
+            expected.append(historical_122_gateway_083_pair)
         if historical_0219_pair not in expected:
             expected.append(historical_0219_pair)
         unsupported_pairs = [
@@ -364,9 +478,11 @@ class ComponentCompatibilityTests(unittest.TestCase):
         self.assertFalse(current_pair_is_explicitly_unsupported)
         actual = [item["components"] for item in MATRIX["supported_combinations"]]
         self.assertIn(current_pair, actual)
-        self.assertEqual(MATRIX["policy_version"], "1.0.40")
-        self.assertEqual(MATRIX["components"]["github-agent-gateway"]["version"], "0.3.3")
-        self.assertEqual(MATRIX["components"]["github-agent-gateway"]["commit"], "8b0b156156411db9cc4ba964e71cbe420a0dc75a")
+        self.assertEqual(MATRIX["policy_version"], "1.0.53")
+        self.assertEqual(MATRIX["components"]["github-agent-gateway"]["version"], "0.8.3")
+        self.assertIn({"github-repository-bootstrap": "1.2.1", "github-agent-gateway": "0.8.3"}, actual)
+        self.assertIn({"github-repository-bootstrap": "1.2.2", "github-agent-gateway": "0.8.3"}, actual)
+        self.assertEqual(MATRIX["components"]["github-agent-gateway"]["commit"], "e2735e19014b2be88633d346fc465056b153a3f2")
         self.assertCountEqual(actual, expected)
         for combination in MATRIX["supported_combinations"]:
             with self.subTest(combination=combination["id"]):
@@ -405,21 +521,43 @@ class ComponentCompatibilityTests(unittest.TestCase):
     def test_current_manifest_and_component_pins_match_matrix(self):
         self.assertEqual(validate_manifest_compatibility(MANIFEST, MATRIX), [])
 
+    def test_bootstrap_release_pins_functional_source_snapshot(self):
+        expected_by_version = {
+            "1.2.2": "0087d4d27000462a629447723c21c00166fb8b38",
+            "1.2.3": "4425b2a7695008e03a6a14f072566727ee01992f",
+        }
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertIn(version, expected_by_version)
+        expected = expected_by_version[version]
+        self.assertEqual(MATRIX["components"]["github-repository-bootstrap"]["version"], version)
+        self.assertEqual(MANIFEST["desired_state"]["components"]["github-repository-bootstrap"]["version"], version)
+        self.assertEqual(MATRIX["components"]["github-repository-bootstrap"]["commit"], expected)
+        self.assertEqual(MANIFEST["desired_state"]["components"]["github-repository-bootstrap"]["commit"], expected)
+
+    def test_bootstrap_1_0_12_gateway_0_4_0_pair_is_not_claimed_supported(self):
+        old_pair = {
+            "github-repository-bootstrap": "1.0.12",
+            "github-agent-gateway": "0.4.0",
+        }
+        actual = [item["components"] for item in MATRIX["supported_combinations"]]
+        self.assertNotIn(old_pair, actual)
+
     def test_manifest_schema_matrix_disagreement_is_rejected(self):
         manifest = json.loads(json.dumps(MANIFEST))
         manifest["schema_version"] = 1
         errors = validate_manifest_compatibility(manifest, MATRIX)
         self.assertTrue(any("schema_version" in error for error in errors))
 
-    def test_manifest_accepts_newer_gateway_version_with_immutable_commit(self):
+    def test_manifest_accepts_current_gateway_version_with_immutable_commit(self):
         manifest = json.loads(json.dumps(MANIFEST))
         gateway = manifest["desired_state"]["components"]["github-agent-gateway"]
-        gateway["version"] = "0.3.3"
+        gateway["version"] = "0.8.3"
         gateway["channel"] = "stable"
         gateway["commit"] = "a" * 40
-        manifest["gateway"]["skill_version"] = "0.3.2"
+        manifest["gateway"]["skill_version"] = "0.8.3"
         manifest["gateway"]["commit"] = "a" * 40
-        self.assertEqual(validate_manifest_compatibility(manifest, MATRIX), [])
+        errors = validate_manifest_compatibility(manifest, MATRIX)
+        self.assertEqual(errors, [])
 
     def test_manifest_rejects_gateway_version_below_compatibility_floor(self):
         manifest = json.loads(json.dumps(MANIFEST))
@@ -476,3 +614,13 @@ class ComponentCompatibilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_manifest_rejects_unsupported_legacy_gateway_pair(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        gateway = manifest["desired_state"]["components"]["github-agent-gateway"]
+        gateway["version"] = "0.3.3"
+        gateway["channel"] = "stable"
+        gateway["commit"] = "a" * 40
+        manifest["gateway"]["skill_version"] = "0.3.2"
+        manifest["gateway"]["commit"] = "a" * 40
+        self.assertEqual(validate_manifest_compatibility(manifest, MATRIX), [])

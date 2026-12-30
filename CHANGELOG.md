@@ -4,6 +4,132 @@ All notable user-visible changes to GitHub Repository Bootstrap are recorded her
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-28
+
+### Fixed
+- Register the exact immutable Gateway Child v0.8.3 capability snapshot for Bootstrap Template Update reconciliation, with regression coverage and byte-identical historical migration-base reuse.
+
+### Compatibility
+- Add the exact Bootstrap 1.2.3 + Gateway 0.8.3 component pair for manifest schema 2, gateway-request:v1, and task-v1. Gateway runtime source acceptance remains PENDING_GATEWAY until the exact v1.2.3 source pin is accepted.
+
+## [1.2.2] - 2026-12-28
+
+### Added
+- Reconcile the repository Actions setting that allows GitHub Actions to create and approve pull requests through Gateway during explicit Bootstrap administration apply; preserve default workflow permissions and verify the setting by read-back.
+
+### Fixed
+- Honor explicit manifest branch-deletion overrides in administration evidence and `bootstrap.sh --apply`, while retaining `true` as the legacy/default value.
+- Align the Gateway child Skill locator, lock, manifest, and active compatibility pair with the pinned Gateway 0.8.3; preserve historical pairs and require fresh GH-022 qualification before marking the current installation verified.
+- Validate existing schema-v2 manifests against the exact pinned Bootstrap source schema before planning managed schema updates, allowing forward contract changes while retaining exact destination-schema reconciliation and fail-closed conflict checks.
+
+## [1.2.1] - 2026-12-28
+
+### Fixed
+- Restore the immutable schema-v2 migration base to its exact historical bytes so the declared SHA-256 remains valid and Gateway release-compatibility reconciliation can verify the v1.2.1 source.
+- Add regression coverage requiring every manifest-declared reconciliation base to exist and match its declared SHA-256.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. Register the exact Bootstrap 1.2.1 + Gateway 0.4.0 component pair. The source descriptor remains PENDING_GATEWAY until exact Gateway runtime acceptance is independently verified.
+
+## [1.2.0] - 2026-12-28
+
+### Added
+- Add destination branch-policy attestation v1 for custom policies, binding the selected validator, preferred Issue-branch template, and every present branch-policy support, enforcement, hook, Skill, and governance file by SHA-256 without executing destination code.
+- Allow consumers to explicitly set `repository_administration.desired.delete_branch_on_merge=false` while preserving the Bootstrap default of `true`; consumers that opt out of automatic deletion use the guarded Gateway GH-005 lifecycle.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. Register the exact Bootstrap 1.2.0 + Gateway 0.4.0 component pair. The source descriptor remains `PENDING_GATEWAY` until exact Gateway runtime acceptance is independently verified.
+
+## [1.1.5] - 2026-12-27
+
+### Fixed
+- Recognize the exact pinned Bootstrap default branch-policy loader, validator, enforcement workflow/hook, and informational policy files without executing destination code.
+- Keep modified validators, custom dynamic policies, and local governance documents fail-closed while avoiding false `DESTINATION_BRANCH_POLICY_UNSUPPORTED` deferrals for unmodified Bootstrap consumers.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. Register the exact supported pair with Gateway 0.4.0.
+
+## [1.1.4] - 2026-12-27
+
+### Fixed
+- Restore bounded Gateway Issue result polling during template initialization and verify both correlated Apply runs against the exact workflow path, event, run ID, terminal status, and successful conclusion.
+- Verify the result-comment Gateway App identity against the exact GitHub Bot login and numeric actor ID before accepting initialization attestation.
+- Honor each consumer's exact branch naming policy for Template Update branches; bind validator source digests and patterns into the plan and fail closed for unsupported policies.
+- Preserve the 15-minute permission freshness window, exact actor/request/target/SHA binding, and fail-closed behavior.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. Register exact supported pairs with Gateway 0.3.3 and 0.4.0.
+
+## [1.1.3] - 2026-12-26
+
+### Fixed
+- Reconcile the shared `update-policy-v1` schema extension by verifying identical policy definitions, deterministically unioning migration identifiers, and retaining fail-closed three-way conflict detection for unrelated edits.
+- Reset copied self-adoption provenance during template initialization so destination manifests do not inherit stale source commit, release, or verification evidence.
+- Pin the 1.1.3 functional source to the reviewed main-branch commit and retain both Gateway 0.3.3 and 0.4.0 compatibility pairs.
+- Use canonical no-slug issue branches for existing-consumer Template Update PRs, keeping immutable source identity in request and PR metadata.
+
+
+## [1.1.2] - 2026-12-26
+
+### Fixed
+- Accept the schema-registered `update-policy-v1` reconciliation rule and route it through the existing digest-verified, fail-closed three-way merge.
+
+
+## [1.1.1] - 2026-12-26
+
+### Fixed
+- Preserve the Gateway child v0.3.3 transition pair while Bootstrap v1.1.1 continues to desire the v0.4.0 child pin, allowing existing consumers to reconcile without weakening protocol or task-contract validation.
+
+## [1.1.0] - 2026-12-26
+
+### Added
+- Reconcile previously applied destination-local edits with the exact prior Bootstrap source commit, verifying the recorded source digest and merging only disjoint UTF-8 line changes.
+- Record pristine source digests separately from merged destination content so later releases retain a verifiable three-way base.
+- Preserve untracked branch-governance files byte-for-byte and record their `repository-owned` ownership; overlapping, missing, or unverifiable bases remain blocked.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. The source release remains PENDING_GATEWAY until the exact Gateway GH-021 source pin and runtime compatibility are independently verified.
+
+
+## [1.0.15] - 2026-12-26
+
+### Fixed
+- Generate deterministic, source-bound consumer update branches and include the explicit destination Issue reference in generated PRs, while preserving Bootstrap's self-adoption branch policy.
+- Serialize and bound the shared branch-name enforcement workflow so consumer validation remains read-only and respects destination governance.
+
+### Compatibility
+- Preserve manifest schema v2, Gateway request protocol v1, and Task-v1. The source release remains PENDING_GATEWAY until the exact Gateway GH-021 source pin and runtime compatibility are independently verified.
+
+## [1.0.14] - 2026-12-26
+
+### Fixed
+- Honor consumer-specific branch validators in pre-tool, create-event, and pull-request enforcement; support `scripts/policy.py` consumer validators, keep detection read-only, route branch deletion through Gateway GH-005, and skip safely during first installation.
+
+## [1.0.13] - 2026-12-25
+
+### Fixed
+- Register Gateway 0.4.0's exact immutable child source against the byte-identical verified 0.3.3 capability snapshot, restoring fail-closed Template Update Preview for current consumers.
+- Correct the supported stable pair to Bootstrap 1.0.13 with Gateway 0.4.0; Bootstrap 1.0.12 did not contain the required 0.4.0 source mapping and is not listed as a supported pair.
+
+## [1.0.12] - 2026-12-25
+
+### Fixed
+- Accept the exact Gateway App bot as the author of terminal result attestations and authenticate public Gateway API reads with the workflow token.
+- Pin the Bootstrap component commit to an ancestor of the release tag so tag-bound source distributions can be built reproducibly.
+
+## [1.0.11] - 2026-12-25
+
+### Fixed
+- Restore bounded Gateway result-comment polling in initialization attestation; accept a terminal dispatch result while its Gateway Issue remains open, avoiding a circular wait.
+
+## [1.0.10] - 2026-12-25
+
+### Fixed
+- Validate exact Gateway permission and workflow-dispatch result payloads without polling Apply-run completion.
+- Accept Gateway's terminal dispatch issue lifecycle and keep the 15-minute permission freshness invariant.
+- Bound Gateway result-comment polling to avoid unauthenticated API request bursts during concurrent initialization.
+
+
 ## [1.0.9] - 2026-12-25
 
 ### Fixed

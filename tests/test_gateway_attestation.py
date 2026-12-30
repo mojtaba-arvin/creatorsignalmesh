@@ -4,6 +4,7 @@ import json
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -45,7 +46,7 @@ def issue(number, operation, request_id, params, *, state, created_at):
 
 def result_comment(request_id, status, run_id, result):
     return {
-        "user": {"login": "github-actions[bot]", "type": "Bot"},
+        "user": {"login": APP_LOGIN, "type": "Bot"},
         "body": (
             "gateway-result:v1\n\n"
             f"Request: {request_id}\n"
@@ -76,7 +77,11 @@ def fixture(permission="admin", *, actor_id=ACTOR_ID, actor_login=ACTOR,
         "protocol_version": 1, "request_id": DISPATCH_REQUEST_ID,
         "operation": "workflow.dispatch", "repository": TARGET, "capability_id": "GH-001",
         "status": "dispatched",
-        "data": {"run_id": dispatched_run_id, "head_sha": SHA, "head_branch": "main"},
+        "data": {
+            "run_id": dispatched_run_id, "head_sha": SHA, "head_branch": "main",
+            "repository": TARGET, "request_id": DISPATCH_REQUEST_ID,
+            "workflow_path": ".github/workflows/initialize-template.yml",
+        },
     }
     permission_issue = issue(
         588, "rest.request", PERMISSION_REQUEST_ID,
@@ -100,18 +105,9 @@ def fixture(permission="admin", *, actor_id=ACTOR_ID, actor_login=ACTOR,
         "gateway_repo": {"full_name": GATEWAY, "visibility": "public", "default_branch": "main"},
         "permission_issue": permission_issue,
         "permission_comments": [result_comment(PERMISSION_REQUEST_ID, "ok", 123, permission_result)],
-        "permission_apply_run": {
-            "id": 123, "path": ".github/workflows/gateway-inbox-apply.yml",
-            "event": "workflow_dispatch", "status": "completed", "conclusion": permission_apply_conclusion,
-        },
         "dispatch_issue": dispatch_issue,
         "dispatch_comments": [result_comment(DISPATCH_REQUEST_ID, "dispatched", 124, dispatch_result)],
-        "dispatch_apply_run": {
-            "id": 124, "path": ".github/workflows/gateway-inbox-apply.yml",
-            "event": "workflow_dispatch", "status": "completed", "conclusion": dispatch_apply_conclusion,
-        },
         "policy": {"owner": "example", "trusted_actor_ids": [ACTOR_ID]},
-        "app_user": {"login": APP_LOGIN, "id": APP_ID, "type": "Bot"},
         "target_repo": {
             "full_name": target, "visibility": "public", "fork": fork,
             "default_branch": "main", "owner": {"type": "Organization", "login": "example-org"},
@@ -133,6 +129,43 @@ def fixture(permission="admin", *, actor_id=ACTOR_ID, actor_login=ACTOR,
     }
 
 
+class GatewayAttestationRequestTests(unittest.TestCase):
+    def test_json_request_uses_workflow_token_for_public_gateway_reads(self):
+        captured = {}
+
+        class Response:
+            headers = {}
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, _limit):
+                return b'{"ok": true}'
+
+        def fake_urlopen(request, timeout):
+            captured["authorization"] = request.get_header("Authorization")
+            captured["timeout"] = timeout
+            return Response()
+
+        with patch.dict("os.environ", {"GH_TOKEN": "workflow-token"}, clear=False), patch.object(
+            MODULE.urllib.request, "urlopen", side_effect=fake_urlopen
+        ):
+            payload, _ = MODULE._json_request("https://api.github.com/repos/example/gateway")
+        self.assertEqual(payload, {"ok": True})
+        self.assertEqual(captured["authorization"], "Bearer workflow-token")
+        self.assertEqual(captured["timeout"], 15)
+
+    def test_http_errors_expose_safe_status_and_rate_limit_diagnostics(self):
+        error = MODULE.urllib.error.HTTPError(
+            "https://api.github.com/repos/example/gateway", 403, "Forbidden",
+            {"X-RateLimit-Remaining": "0", "Retry-After": "30", "X-GitHub-Request-Id": "safe-request-id"},
+            None,
+        )
+        with patch.object(MODULE.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(ValueError, "http_status=403; rate_limit_remaining=0; retry_after=30; request_id=safe-request-id"):
+                MODULE._json_request("https://api.github.com/repos/example/gateway")
+
+
 class GatewayInitializationAttestationTests(unittest.TestCase):
     def validate(self, **overrides):
         return validate_attestation(**fixture(**overrides))
@@ -141,7 +174,7 @@ class GatewayInitializationAttestationTests(unittest.TestCase):
         self.assertEqual(self.validate(), ACTOR_ID)
 
     def test_rejects_non_admin_effective_permission(self):
-        with self.assertRaisesRegex(ValueError, "does not prove admin permission"):
+        with self.assertRaisesRegex(ValueError, "does not prove admin access"):
             self.validate(permission="write")
 
     def test_rejects_untrusted_gateway_request_author(self):
@@ -172,14 +205,27 @@ class GatewayInitializationAttestationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact current default-branch SHA"):
             self.validate(current_sha="b" * 40)
 
-    def test_rejects_failed_gateway_apply_runs(self):
-        with self.assertRaisesRegex(ValueError, "permission Apply run"):
-            self.validate(permission_apply_conclusion="failure")
-        with self.assertRaisesRegex(ValueError, "dispatch Apply run"):
-            self.validate(dispatch_apply_conclusion="failure")
+    def test_accepts_closed_dispatch_issue_after_gateway_terminal_result(self):
+        data = fixture()
+        data["dispatch_issue"]["state"] = "closed"
+        self.assertEqual(validate_attestation(**data), ACTOR_ID)
+
+    def test_rejects_permission_result_without_admin_evidence(self):
+        data = fixture()
+        data["permission_comments"][0]["body"] = data["permission_comments"][0]["body"].replace('"permission": "admin"', '"permission": "write"')
+        with self.assertRaisesRegex(ValueError, "does not prove admin access"):
+            validate_attestation(**data)
+
+    def test_rejects_dispatch_result_for_wrong_workflow_path(self):
+        data = fixture()
+        data["dispatch_comments"][0]["body"] = data["dispatch_comments"][0]["body"].replace(
+            ".github/workflows/initialize-template.yml", ".github/workflows/other.yml"
+        )
+        with self.assertRaisesRegex(ValueError, "exact initialization workflow"):
+            validate_attestation(**data)
 
     def test_rejects_dispatch_result_for_another_target_run(self):
-        with self.assertRaisesRegex(ValueError, "exact target workflow run"):
+        with self.assertRaisesRegex(ValueError, "exact initialization workflow run and SHA"):
             self.validate(dispatched_run_id=999)
 
     def test_rejects_stale_permission_issue(self):
@@ -187,11 +233,68 @@ class GatewayInitializationAttestationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "15-minute freshness"):
             validate_attestation(**data)
 
+    def test_rejects_result_comment_from_a_different_bot(self):
+        data = fixture()
+        data["dispatch_comments"][0]["user"]["login"] = "github-actions[bot]"
+        with self.assertRaisesRegex(ValueError, "author does not match its exact attested App identity"):
+            validate_attestation(**data)
+
     def test_rejects_duplicate_result_attestations(self):
         data = fixture()
         data["dispatch_comments"].append(dict(data["dispatch_comments"][0]))
         with self.assertRaisesRegex(ValueError, "exactly one"):
             validate_attestation(**data)
+
+
+class GatewayTerminalEvidenceTests(unittest.TestCase):
+    def test_wait_for_issue_result_waits_until_permission_issue_is_closed(self):
+        data = fixture()
+        open_issue = dict(data["permission_issue"], state="open")
+        with patch.object(MODULE, "_json_request", side_effect=[
+            (open_issue, {}), (data["permission_comments"], {}),
+            (data["permission_issue"], {}), (data["permission_comments"], {}),
+        ]), patch.object(MODULE.time, "sleep") as sleep:
+            issue_result, comments, run_id = MODULE._wait_for_issue_result(
+                GATEWAY, 588, PERMISSION_REQUEST_ID, ACTOR_ID, "ok", require_closed=True
+            )
+        self.assertEqual(issue_result["state"], "closed")
+        self.assertEqual(comments, data["permission_comments"])
+        self.assertEqual(run_id, 123)
+        sleep.assert_called_once_with(2)
+
+    def test_wait_for_apply_run_waits_until_terminal(self):
+        pending = {"id": 123, "status": "in_progress"}
+        completed = {
+            "id": 123, "path": ".github/workflows/gateway-inbox-apply.yml",
+            "event": "workflow_dispatch", "status": "completed", "conclusion": "success",
+        }
+        with patch.object(MODULE, "_json_request", side_effect=[(pending, {}), (completed, {})]), patch.object(MODULE.time, "sleep") as sleep:
+            result = MODULE._wait_for_apply_run(GATEWAY, 123)
+        self.assertEqual(result, completed)
+        sleep.assert_called_once_with(2)
+
+    def test_apply_run_requires_exact_id_path_event_and_successful_terminal_state(self):
+        valid = {
+            "id": 123, "path": ".github/workflows/gateway-inbox-apply.yml",
+            "event": "workflow_dispatch", "status": "completed", "conclusion": "success",
+        }
+        self.assertTrue(MODULE._valid_apply_run(valid, 123))
+        for field, value in (
+            ("id", 124), ("path", ".github/workflows/other.yml"),
+            ("event", "push"), ("status", "in_progress"), ("conclusion", "failure"),
+        ):
+            with self.subTest(field=field):
+                invalid = dict(valid)
+                invalid[field] = value
+                self.assertFalse(MODULE._valid_apply_run(invalid, 123))
+
+    def test_gateway_app_identity_requires_exact_bot_login_and_numeric_id(self):
+        app_user = {"login": APP_LOGIN, "id": APP_ID, "type": "Bot"}
+        self.assertTrue(MODULE._valid_gateway_app_identity(app_user, APP_SLUG, APP_ID))
+        self.assertFalse(MODULE._valid_gateway_app_identity(app_user, APP_SLUG, APP_ID + 1))
+        self.assertFalse(MODULE._valid_gateway_app_identity(
+            {"login": APP_LOGIN, "id": APP_ID, "type": "User"}, APP_SLUG, APP_ID
+        ))
 
 
 if __name__ == "__main__":
